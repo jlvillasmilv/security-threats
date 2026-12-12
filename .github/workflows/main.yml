@@ -1,11 +1,16 @@
 name: Scan code with Snyk
 on: push
+permissions:
+  contents: read
+  security-events: write
+  actions: read
 jobs:
   security:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@master
+      - uses: actions/checkout@v4
       - name: Run Snyk to check for vulnerabilities
+        id: snyk
         uses: snyk/actions/node@master
         continue-on-error: true # To make sure that SARIF upload gets called
         env:
@@ -14,6 +19,19 @@ jobs:
           command: test
           args: --sarif-file-output=snyk.sarif --all-projects
       - name: Upload result to GitHub Code Scanning
-        uses: github/codeql-action/upload-sarif@v2
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
         with:
           sarif_file: snyk.sarif
+      - name: Archive code into ZIP if safe
+        if: steps.snyk.outcome == 'success'
+        uses: ihiroky/archive-action@v1
+        with:
+          root_dir: .
+          file_path: ${{ runner.temp }}/security-threats.zip
+      - name: Upload safe code ZIP artifact
+        if: steps.snyk.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: security-threats-safe
+          path: ${{ runner.temp }}/security-threats.zip
